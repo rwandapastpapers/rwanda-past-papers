@@ -377,5 +377,34 @@ handlePageRoute();
     }
   })();
 </script>
+<button id="rpp-mig" style="display:none;position:fixed;bottom:14px;right:14px;z-index:99999;padding:12px 16px;background:#168454;color:#fff;border:0;border-radius:10px;font-weight:bold">Migrate 33 Docs to R2</button>
+<script>
+  (function () {
+    var btn = document.getElementById("rpp-mig");
+    if (window.location.hash === "#admin") btn.style.display = "block";
+    btn.onclick = async function () {
+      var k = Object.keys(localStorage).find(function (x) { return x.indexOf("auth-token") !== -1; });
+      var r = k ? JSON.parse(localStorage.getItem(k) || "{}") : {};
+      var t = r.access_token || (r.currentSession && r.currentSession.access_token);
+      if (!t) return alert("Banza winjire nka rwandapastpapers@gmail.com");
+      btn.disabled = true;
+      btn.textContent = "Migrating...";
+      var out = [];
+      for (var i = 0; i < 3; i++) {
+        var start = i * 11;
+        var res = await fetch("/api/admin/migrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + t },
+          body: JSON.stringify({ start: start, count: 11 })
+        });
+        var d = await res.json().catch(function () { return {}; });
+        out.push("B" + start + ": copied=" + (d.copied ? d.copied.length : 0) + " failed=" + (d.failed ? d.failed.length : 0) + (d.error ? " err=" + d.error : ""));
+      }
+      btn.disabled = false;
+      btn.textContent = "Migrate 33 Docs to R2";
+      alert(out.join("\n"));
+    };
+  })();
+</script>
 
 </body></html>
