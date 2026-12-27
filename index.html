@@ -255,4 +255,127 @@ document.getElementById('adminOverlay').addEventListener('click',e=>{if(e.target
 fetchPublicPosts();
 handlePageRoute();
 </script>
+  <script>
+  (function () {
+    "use strict";
+
+    window.RPP_API = Object.freeze({
+      async startPayment(sessionToken, postId, purpose, provider, phone) {
+        if (!sessionToken) throw new Error("Please log in first.");
+        if (!postId || (purpose !== "exam_access" && purpose !== "pdf_download")) {
+          throw new Error("Invalid payment request.");
+        }
+        if (provider !== "mtn_momo" && provider !== "airtel_money") {
+          throw new Error("Select MTN MoMo or Airtel Money.");
+        }
+        var cleanPhone = String(phone || "").trim();
+        if (!cleanPhone) throw new Error("Enter a valid phone number.");
+
+        var res = await fetch("/api/payments/init", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + sessionToken
+          },
+          body: JSON.stringify({
+            post_id: postId,
+            purpose: purpose,
+            provider: provider,
+            phone: cleanPhone
+          })
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || "Payment initialization failed.");
+        return data;
+      },
+
+      async fetchProtectedDoc(sessionToken, postId, mode) {
+        if (!sessionToken) throw new Error("Please log in first.");
+        if (!postId) throw new Error("Missing document ID.");
+        var suffix = mode === "exam" ? "?mode=exam" : "";
+        var res = await fetch("/api/docs/" + encodeURIComponent(postId) + suffix, {
+          method: "GET",
+          headers: { Authorization: "Bearer " + sessionToken }
+        });
+        if (!res.ok) {
+          var err = await res.json().catch(function () { return {}; });
+          throw new Error(err.error || "Access denied.");
+        }
+        return res;
+      },
+
+      async uploadAdminDoc(sessionToken, postId, file) {
+        if (!sessionToken) throw new Error("Admin login required.");
+        if (!postId || !file) throw new Error("Post ID and file are required.");
+        var form = new FormData();
+        form.append("post_id", postId);
+        form.append("file", file);
+        var res = await fetch("/api/admin/docs", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + sessionToken },
+          body: form
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || "Document upload failed.");
+        return data;
+      }
+    });
+
+    function initIntegration() {
+      var savedAdminOpener = null;
+
+      document.querySelectorAll("footer a, footer button").forEach(function (el) {
+        if ((el.textContent || "").indexOf("Admin Panel") !== -1) {
+          var inlineHandler = el.getAttribute("onclick");
+          if (inlineHandler && !savedAdminOpener) {
+            savedAdminOpener = function () {
+              try {
+                new Function(inlineHandler).call(el);
+              } catch (_) {}
+            };
+          }
+          el.remove();
+        }
+      });
+
+      var adsenseNotice =
+        "Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites. Users may opt out of personalized advertising by visiting Google Ads Settings.";
+      if ((document.body.textContent || "").indexOf("Google Ads Settings") === -1) {
+        var headings = Array.prototype.slice.call(document.querySelectorAll("h2, h3"));
+        var cookiesHeading = headings.find(function (h) {
+          return (h.textContent || "").toLowerCase().indexOf("cookies") !== -1;
+        });
+        if (cookiesHeading) {
+          var p = document.createElement("p");
+          p.textContent = adsenseNotice;
+          cookiesHeading.insertAdjacentElement("afterend", p);
+        }
+      }
+
+      function openAdminFromHash() {
+        if (window.location.hash !== "#admin") return;
+        if (typeof window.openAdmin === "function") {
+          window.openAdmin();
+          return;
+        }
+        if (savedAdminOpener) {
+          savedAdminOpener();
+          return;
+        }
+        var modal = document.querySelector("[data-open-admin], #admin-modal, .admin-overlay");
+        if (modal) modal.classList.add("open");
+      }
+
+      openAdminFromHash();
+      window.addEventListener("hashchange", openAdminFromHash);
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initIntegration);
+    } else {
+      initIntegration();
+    }
+  })();
+</script>
+
 </body></html>
