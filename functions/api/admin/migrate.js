@@ -4,6 +4,8 @@ const MIME_MAP = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
+const ADMIN_EMAIL = "rwandapastpapers@gmail.com";
+
 const FILES = [
   "1795794453098-2igpqnc3dpi-Urban_Economic_Development_Exam.html",
   "1795692211325-pkxe1f5r94c-Gasabo_Exam_Most_Asked_2024.html",
@@ -41,23 +43,60 @@ const FILES = [
 ];
 
 export async function onRequestPost({ request, env }) {
-  const authHeader = request.headers.get("Authorization") || "";
-  if (!authHeader.startsWith("Bearer ")) {
-    return Response.json({ error: "Admin login required" }, { status: 401 });
+  const supabaseUrl = (env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const supabaseKey = (env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+  if (!supabaseUrl || !supabaseKey) {
+    return Response.json(
+      { error: "Missing SUPABASE_URL or Supabase key in Cloudflare env" },
+      { status: 500 }
+    );
+  }
+  if (!env.DOCS_BUCKET) {
+    return Response.json(
+      { error: "Missing R2 binding DOCS_BUCKET" },
+      { status: 500 }
+    );
   }
 
-  const userRes = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
-    headers: { Authorization: authHeader, apikey: env.SUPABASE_SERVICE_ROLE_KEY },
-  });
-  if (!userRes.ok) return Response.json({ error: "Invalid session" }, { status: 401 });
-  const user = await userRes.json();
-  if (user.email !== "rwandapastpapers@gmail.com") {
-    return Response.json({ error: "Admin only" }, { status: 403 });
+  const authHeader = request.headers.get("Authorization") || "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const migrateSecret = (env.MIGRATE_SECRET || "").trim();
+
+  let authorized = false;
+
+  // Inzira 1: niba washyizeho MIGRATE_SECRET muri Cloudflare, uyikoresha utagombye gutegereza token ya login
+  if (migrateSecret && token && token === migrateSecret) {
+    authorized = true;
+  }
+
+  // Inzira 2: kugenzura session ya Supabase Auth y'umuyobozi
+  if (!authorized) {
+    if (!token) {
+      return Response.json({ error: "Admin login required" }, { status: 401 });
+    }
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: supabaseKey,
+      },
+    });
+    if (!userRes.ok) {
+      const detail = await userRes.text().catch(() => "");
+      return Response.json(
+        { error: "Invalid session", status: userRes.status, detail },
+        { status: 401 }
+      );
+    }
+    const user = await userRes.json();
+    if ((user.email || "").toLowerCase() !== ADMIN_EMAIL) {
+      return Response.json({ error: "Admin only" }, { status: 403 });
+    }
   }
 
   const body = await request.json().catch(() => ({}));
-  const start = Number(body.start || 0);
-  const count = Number(body.count || 11);
+  const start = Math.max(0, Number(body.start || 0));
+  const count = Math.max(1, Number(body.count || 11));
   const batch = FILES.slice(start, start + count);
   const copied = [];
   const failed = [];
@@ -65,23 +104,38 @@ export async function onRequestPost({ request, env }) {
   for (const name of batch) {
     const ext = name.split(".").pop().toLowerCase();
     const r2_key = `docs/${name}`;
-    const exists = await env.DOCS_BUCKET.head(r2_key);
-    if (exists) {
-      copied.push({ name, r2_key, skipped: true });
-      continue;
+    try {
+      const exists = await env.DOCS_BUCKET.head(r2_key);
+      if (exists) {
+        copied.push({ name, r2_key, skipped: true });
+        continue;
+      }
+
+      const srcUrl = `${supabaseUrl}/storage/v1/object/public/post-assets/${encodeURIComponent(name)}`;
+      const res = await fetch(srcUrl);
+      if (!res.ok) {
+        failed.push({ name, status: res.status });
+        continue;
+      }
+
+      await env.DOCS_BUCKET.put(r2_key, res.body, {
+        httpMetadata: {
+          contentType: MIME_MAP[ext] || "application/octet-stream",
+        },
+      });
+      copied.push({ name, r2_key, skipped: false });
+    } catch (err) {
+      failed.push({ name, error: String(err?.message || err) });
     }
-    const srcUrl = `${env.SUPABASE_URL}/storage/v1/object/public/post-assets/${encodeURIComponent(name)}`;
-    const res = await fetch(srcUrl);
-    if (!res.ok) {
-      failed.push({ name, status: res.status });
-      continue;
-    }
-    await env.DOCS_BUCKET.put(r2_key, res.body, {
-      httpMetadata: { contentType: MIME_MAP[ext] || "application/octet-stream" },
-    });
-    copied.push({ name, r2_key, skipped: false });
   }
 
-  return Response.json({ total: FILES.length, start, copied, failed });
+  const nextStart = start + batch.length;
+  return Response.json({
+    total: FILES.length,
+    start,
+    nextStart,
+    done: nextStart >= FILES.length,
+    copied,
+    failed,
+  });
 }
-
