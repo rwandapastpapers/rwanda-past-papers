@@ -1,62 +1,123 @@
+
+async function hashToken(token) {
+  const data = new TextEncoder().encode(token);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+
+  return Array.from(new Uint8Array(hash), byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 const MIME_MAP = {
   pdf: "application/pdf",
   html: "text/html; charset=utf-8",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 };
 
 export async function onRequestGet({ request, env, params }) {
-  const authHeader = request.headers.get("Authorization") || "";
-  if (!authHeader.startsWith("Bearer ")) {
-    return Response.json({ error: "Login required" }, { status: 401 });
-  }
+  try {
+    const authHeader = request.headers.get("Authorization") || "";
+    const match = authHeader.match(/^Bearer\s+([a-f0-9]{64})$/i);
 
-  const userRes = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
-    headers: { Authorization: authHeader, apikey: env.SUPABASE_SERVICE_ROLE_KEY },
-  });
-  if (!userRes.ok) return Response.json({ error: "Invalid session" }, { status: 401 });
-  const user = await userRes.json();
-  const isAdmin = user.email === "rwandapastpapers@gmail.com";
-
-  const url = new URL(request.url);
-  const purpose = url.searchParams.get("mode") === "exam" ? "exam_access" : "pdf_download";
-
-  const headers = {
-    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-  };
-
-  if (!isAdmin) {
-    const entRes = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/entitlements?user_id=eq.${user.id}&post_id=eq.${params.postId}&purpose=eq.${purpose}&select=id&limit=1`,
-      { headers }
-    );
-    const ent = await entRes.json();
-    if (!Array.isArray(ent) || ent.length === 0) {
-      const fee = purpose === "exam_access" ? "100 RWF" : "2,000 RWF";
-      return Response.json({ error: `Payment of ${fee} required` }, { status: 403 });
+    if (!match) {
+      return Response.json(
+        { success: false, error: "Valid access token required." },
+        { status: 401 }
+      );
     }
+
+    const postId = String(params.postId || "").trim();
+    const url = new URL(request.url);
+    const purpose = url.searchParams.get("mode") === "exam"
+      ? "exam_access"
+      : "pdf_download";
+
+    if (!postId) {
+      return Response.json(
+        { success: false, error: "Post ID is required." },
+        { status: 400 }
+      );
+    }
+
+    const tokenHash = await hashToken(match[1]);
+
+    const entitlement = await env.DB.prepare(`
+      SELECT
+        e.id,
+        e.purpose,
+        p.r2_key,
+        p.title_en
+      FROM entitlements e
+      INNER JOIN posts p ON p.id = e.post_id
+      WHERE e.token_hash = ?
+        AND e.post_id = ?
+        AND e.purpose = ?
+        AND e.status = 'active'
+        AND p.status = 'published'
+        AND (
+          e.expires_at IS NULL
+          OR e.expires_at > CURRENT_TIMESTAMP
+        )
+      LIMIT 1
+    `).bind(tokenHash, postId, purpose).first();
+
+    if (!entitlement) {
+      return Response.json(
+        {
+          success: false,
+          error: purpose === "exam_access"
+            ? "Exam access requires an approved payment of 100 RWF."
+            : "PDF download requires an approved payment of 2,000 RWF."
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!entitlement.r2_key) {
+      return Response.json(
+        { success: false, error: "Document has not been uploaded yet." },
+        { status: 404 }
+      );
+    }
+
+    const ext = entitlement.r2_key.split(".").pop().toLowerCase();
+    const contentType = MIME_MAP[ext];
+
+    if (!contentType) {
+      return Response.json(
+        { success: false, error: "Unsupported document format." },
+        { status: 415 }
+      );
+    }
+
+    const object = await env.DOCS_BUCKET.get(entitlement.r2_key);
+
+    if (!object) {
+      return Response.json(
+        { success: false, error: "Document not found in R2." },
+        { status: 404 }
+      );
+    }
+
+    const filename = `${postId}.${ext}`;
+    const disposition =
+      purpose === "exam_access" && ext === "html"
+        ? "inline"
+        : `attachment; filename="${filename}"`;
+
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": disposition,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+
+  } catch (error) {
+    return Response.json(
+      { success: false, error: "Unable to open document." },
+      { status: 500 }
+    );
   }
-
-  const postRes = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/posts?id=eq.${params.postId}&select=r2_key&limit=1`,
-    { headers }
-  );
-  const [post] = await postRes.json();
-  if (!post?.r2_key) return Response.json({ error: "Document not found" }, { status: 404 });
-
-  const obj = await env.DOCS_BUCKET.get(post.r2_key);
-  if (!obj) return Response.json({ error: "File missing in R2" }, { status: 404 });
-
-  const ext = post.r2_key.split(".").pop().toLowerCase();
-  const filename = post.r2_key.split("/").pop();
-  const disposition =
-    purpose === "exam_access" && ext === "html" ? "inline" : `attachment; filename="${filename}"`;
-
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": MIME_MAP[ext] || "application/octet-stream",
-      "Content-Disposition": disposition,
-      "Cache-Control": "private, no-store",
-    },
-  });
 }
