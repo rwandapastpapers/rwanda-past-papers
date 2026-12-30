@@ -16,23 +16,41 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+    const maxFileSize = 5 * 1024 * 1024;
+    if (file.size < 1 || file.size > maxFileSize) {
       return Response.json(
         { success: false, error: "Image must be between 1 byte and 5 MB." },
         { status: 400 }
       );
     }
 
-    const allowedTypes = {
-      "image/jpeg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp"
-    };
-    const extension = allowedTypes[file.type];
-
-    if (!extension) {
+    const fileBytes = new Uint8Array(await file.arrayBuffer());
+    if (fileBytes.length < 1 || fileBytes.length > maxFileSize) {
       return Response.json(
-        { success: false, error: "Only JPG, PNG and WebP images are accepted." },
+        { success: false, error: "Image must be between 1 byte and 5 MB." },
+        { status: 400 }
+      );
+    }
+
+    const startsWith = signature =>
+      signature.every((byte, index) => fileBytes[index] === byte);
+    let detectedFormat;
+
+    if (startsWith([0xff, 0xd8, 0xff])) {
+      detectedFormat = { mimeType: "image/jpeg", extension: "jpg" };
+    } else if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+      detectedFormat = { mimeType: "image/png", extension: "png" };
+    } else if (
+      fileBytes.length >= 12 &&
+      String.fromCharCode(...fileBytes.subarray(0, 4)) === "RIFF" &&
+      String.fromCharCode(...fileBytes.subarray(8, 12)) === "WEBP"
+    ) {
+      detectedFormat = { mimeType: "image/webp", extension: "webp" };
+    }
+
+    if (!detectedFormat || file.type !== detectedFormat.mimeType) {
+      return Response.json(
+        { success: false, error: "File content must match a valid JPG, PNG or WebP image." },
         { status: 400 }
       );
     }
@@ -48,10 +66,10 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const key = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${extension}`;
+    const key = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${detectedFormat.extension}`;
 
-    await env.DOCS_BUCKET.put(key, await file.arrayBuffer(), {
-      httpMetadata: { contentType: file.type }
+    await env.DOCS_BUCKET.put(key, fileBytes, {
+      httpMetadata: { contentType: detectedFormat.mimeType }
     });
 
     await env.DB.prepare(
