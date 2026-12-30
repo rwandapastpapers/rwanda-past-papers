@@ -9,16 +9,8 @@ function json(data, status = 200) {
 }
 
 function makeToken() {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function hashToken(token) {
@@ -32,6 +24,26 @@ async function hashToken(token) {
     .join("");
 }
 
+async function hasValidPaymentProof(env, payment) {
+  const key = payment.proof_r2_key;
+  if (
+    typeof key !== "string" ||
+    !key.startsWith(`payment-proofs/${payment.id}/`)
+  ) {
+    return false;
+  }
+
+  const proof = await env.DOCS_BUCKET.head(key);
+  return Boolean(
+    proof &&
+    proof.size > 0 &&
+    proof.size <= 5 * 1024 * 1024 &&
+    ["image/jpeg", "image/png", "image/webp"].includes(
+      proof.httpMetadata?.contentType
+    )
+  );
+}
+
 export async function onRequestPost({ request, env }) {
   try {
     const auth = await requireAdmin(request, env);
@@ -40,7 +52,7 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json();
     const paymentId = String(body.payment_id || "").trim();
     const decision = String(body.decision || "").trim();
-    const adminNote = String(body.admin_note || "").trim();
+    const adminNote = String(body.admin_note ?? body.note ?? "").trim();
 
     if (!paymentId) {
       return json({ error: "Payment ID is required." }, 400);
@@ -75,7 +87,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const payment = await env.DB.prepare(`
-      SELECT id, post_id, purpose, status
+      SELECT id, post_id, purpose, status, proof_r2_key
       FROM payments
       WHERE id = ?
     `).bind(paymentId).first();
@@ -86,6 +98,12 @@ export async function onRequestPost({ request, env }) {
 
     if (payment.status !== "pending") {
       return json({ error: "This payment has already been reviewed." }, 409);
+    }
+
+    if (!(await hasValidPaymentProof(env, payment))) {
+      return json({
+        error: "A valid uploaded payment proof is required before approval."
+      }, 409);
     }
 
     const rawToken = makeToken();
@@ -99,6 +117,9 @@ export async function onRequestPost({ request, env }) {
             reviewed_at = ?,
             admin_note = ?
         WHERE id = ? AND status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
       `).bind(reviewedAt, adminNote || null, paymentId),
 
       env.DB.prepare(`
@@ -108,19 +129,16 @@ export async function onRequestPost({ request, env }) {
         )
         SELECT ?, id, post_id, purpose, ?, 'active', ?
         FROM payments
-        WHERE id = ?
-          AND status = 'approved'
-          AND reviewed_at = ?
+        WHERE id = ? AND status = 'approved' AND reviewed_at = ?
           AND NOT EXISTS (
-            SELECT 1 FROM entitlements WHERE payment_id = ?
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
           )
       `).bind(
         entitlementId,
         tokenHash,
         reviewedAt,
         paymentId,
-        reviewedAt,
-        paymentId
+        reviewedAt
       )
     ]);
 

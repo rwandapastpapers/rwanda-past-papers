@@ -57,11 +57,19 @@ export async function onRequestPost({ request, env }) {
 
     const r2Key = `docs/${postId}.${ext}`;
 
-    await env.DOCS_BUCKET.put(r2Key, await file.arrayBuffer(), {
+    const stored = await env.DOCS_BUCKET.put(r2Key, await file.arrayBuffer(), {
+      onlyIf: { etagDoesNotMatch: "*" },
       httpMetadata: {
         contentType: MIME_MAP[ext]
       }
     });
+
+    if (!stored) {
+      return Response.json(
+        { success: false, error: "A document already exists for this post; it was not overwritten." },
+        { status: 409 }
+      );
+    }
 
     await env.DB.prepare(
       "UPDATE posts SET r2_key = ? WHERE id = ?"

@@ -14,6 +14,26 @@ async function hashToken(token) {
   ).join("");
 }
 
+async function hasValidPaymentProof(env, payment) {
+  const key = payment.proof_r2_key;
+  if (
+    typeof key !== "string" ||
+    !key.startsWith(`payment-proofs/${payment.id}/`)
+  ) {
+    return false;
+  }
+
+  const proof = await env.DOCS_BUCKET.head(key);
+  return Boolean(
+    proof &&
+    proof.size > 0 &&
+    proof.size <= 5 * 1024 * 1024 &&
+    ["image/jpeg", "image/png", "image/webp"].includes(
+      proof.httpMetadata?.contentType
+    )
+  );
+}
+
 export async function onRequestPost({ request, env }) {
   try {
     if (!(await requireAdmin(request, env))) {
@@ -26,6 +46,7 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json();
     const paymentId = String(body.payment_id || "").trim();
     const action = String(body.action || "").trim();
+    const adminNote = String(body.admin_note ?? body.note ?? "").trim();
 
     if (!paymentId || !["approve", "reject"].includes(action)) {
       return Response.json(
@@ -35,7 +56,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const payment = await env.DB.prepare(
-      "SELECT id, post_id, purpose, status FROM payments WHERE id = ?"
+      "SELECT id, post_id, purpose, status, proof_r2_key FROM payments WHERE id = ?"
     ).bind(paymentId).first();
 
     if (!payment) {
@@ -57,9 +78,9 @@ export async function onRequestPost({ request, env }) {
     if (action === "reject") {
       const result = await env.DB.prepare(`
         UPDATE payments
-        SET status = 'rejected', reviewed_at = ?
+        SET status = 'rejected', reviewed_at = ?, admin_note = ?
         WHERE id = ? AND status = 'pending'
-      `).bind(reviewedAt, paymentId).run();
+      `).bind(reviewedAt, adminNote || null, paymentId).run();
 
       if (!result.meta.changes) {
         return Response.json(
@@ -71,6 +92,13 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ success: true, status: "rejected" });
     }
 
+    if (!(await hasValidPaymentProof(env, payment))) {
+      return Response.json(
+        { success: false, error: "A valid uploaded payment proof is required before approval." },
+        { status: 409 }
+      );
+    }
+
     const token = makeToken();
     const tokenHash = await hashToken(token);
     const entitlementId = crypto.randomUUID();
@@ -78,19 +106,25 @@ export async function onRequestPost({ request, env }) {
     const results = await env.DB.batch([
       env.DB.prepare(`
         UPDATE payments
-        SET status = 'approved', reviewed_at = ?
+        SET status = 'approved', reviewed_at = ?, admin_note = ?
         WHERE id = ? AND status = 'pending'
-      `).bind(reviewedAt, paymentId),
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
+      `).bind(reviewedAt, adminNote || null, paymentId),
 
       env.DB.prepare(`
-        INSERT INTO entitlements
-        (id, payment_id, post_id, purpose, token_hash, status)
-        SELECT ?, id, post_id, purpose, ?, 'active'
+        INSERT INTO entitlements (
+          id, payment_id, post_id, purpose,
+          token_hash, status, created_at
+        )
+        SELECT ?, id, post_id, purpose, ?, 'active', ?
         FROM payments
-        WHERE id = ? AND status = 'approved'
-          AND reviewed_at = ?
-          AND changes() > 0
-      `).bind(entitlementId, tokenHash, paymentId, reviewedAt)
+        WHERE id = ? AND status = 'approved' AND reviewed_at = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
+      `).bind(entitlementId, tokenHash, reviewedAt, paymentId, reviewedAt)
     ]);
 
     if (!results[0].meta.changes || !results[1].meta.changes) {

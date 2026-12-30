@@ -41,40 +41,62 @@ function constantTimeEqual(a, b) {
   return result === 0;
 }
 
-export async function requireAdmin(request, env) {
+export async function readAdminSession(request, env) {
+  if (!env.ADMIN_SESSION_SECRET) return null;
+
+  const cookie = request.headers.get("Cookie") || "";
+  const match = cookie.match(/(?:^|;\s*)rpp_admin_session=([^;]+)/);
+
+  if (!match) return null;
+
+  let payload;
   try {
-    if (!env.ADMIN_SESSION_SECRET) return false;
-
-    const cookie = request.headers.get("Cookie") || "";
-    const match = cookie.match(/(?:^|;\s*)rpp_admin_session=([^;]+)/);
-
-    if (!match) return false;
-
     const parts = match[1].split(".");
-    if (parts.length !== 2) return false;
+    if (parts.length !== 2) return null;
 
     const [encoded, suppliedSignature] = parts;
-
     const expectedSignature = await sign(
       encoded,
       env.ADMIN_SESSION_SECRET
     );
 
     if (!constantTimeEqual(suppliedSignature, expectedSignature)) {
-      return false;
+      return null;
     }
 
-    const payload = JSON.parse(
+    payload = JSON.parse(
       new TextDecoder().decode(fromBase64Url(encoded))
     );
-
-    return (
-      payload.role === "admin" &&
-      Number.isInteger(payload.exp) &&
-      payload.exp > Math.floor(Date.now() / 1000) &&
-      typeof payload.nonce === "string"
-    );
   } catch {
+    return null;
+  }
+
+  if (
+    payload &&
+    typeof payload === "object" &&
+    payload.role === "admin" &&
+    Number.isInteger(payload.exp) &&
+    payload.exp > Math.floor(Date.now() / 1000) &&
+    typeof payload.nonce === "string"
+  ) {
+    if (!env.DB) throw new Error("Missing DB binding for admin sessions.");
+
+    const session = await env.DB.prepare(
+      "SELECT expires_at FROM admin_sessions WHERE nonce = ?"
+    ).bind(payload.nonce).first();
+
+    if (Number(session?.expires_at) !== payload.exp) return null;
+    return payload;
+  }
+
+  return null;
+}
+
+export async function requireAdmin(request, env) {
+  try {
+    return Boolean(await readAdminSession(request, env));
+  } catch (error) {
+    console.error("Admin session lookup failed:", error);
     return false;
   }
 }

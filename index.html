@@ -275,7 +275,7 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <h2>External links</h2>
 <p>Our pages may link to schools, institutions, application portals, video platforms and other external websites. Please review their privacy policies before providing personal information.</p>
 <h2>Your choices and contact</h2>
-<p>For privacy questions or requests, contact <a href="mailto:ngndhjohn@gmail.com">ngndhjohn@gmail.com</a>.</p>
+<p>For privacy questions or requests, use the <a href="#contact">contact section</a>.</p>
 </section>
 
 <section class="legal-page wrap" id="terms-and-conditions">
@@ -294,7 +294,7 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <h2>Intellectual property</h2>
 <p>Third-party materials remain the property of their respective owners. Do not reproduce or redistribute materials without permission.</p>
 <h2>Changes and contact</h2>
-<p>Questions can be sent to <a href="mailto:ngndhjohn@gmail.com">ngndhjohn@gmail.com</a>.</p>
+<p>Questions can be sent through the <a href="#contact">contact section</a>.</p>
 </section>
 
 <section class="legal-page wrap" id="disclaimer">
@@ -307,7 +307,7 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <h2>Scholarships and jobs</h2>
 <p>Availability, eligibility, deadlines and application procedures can change. Always verify details on the official provider's website.</p>
 <h2>External resources and copyright</h2>
-<p>Rights in third-party materials belong to their respective owners. Copyright concerns can be sent to <a href="mailto:ngndhjohn@gmail.com">ngndhjohn@gmail.com</a>.</p>
+<p>Rights in third-party materials belong to their respective owners. Copyright concerns can be sent through the <a href="#contact">contact section</a>.</p>
 <h2>No professional advice</h2>
 <p>Information on this website is general information, not legal, financial, employment or official institutional advice.</p>
 </section>
@@ -322,7 +322,7 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <a href="#admin" class="admin-link" onclick="openAdmin(event)">⚙ Admin Panel</a>
 </div></div>
 <div><h4>Policies & Contact</h4><div class="footlinks">
-<a href="#privacy-policy">Privacy Policy</a><a href="#terms-and-conditions">Terms &amp; Conditions</a><a href="#disclaimer">Disclaimer</a><a href="mailto:ngndhjohn@gmail.com">Email us</a><a href="https://wa.me/250787631823">WhatsApp</a>
+<a href="#privacy-policy">Privacy Policy</a><a href="#terms-and-conditions">Terms &amp; Conditions</a><a href="#disclaimer">Disclaimer</a><a href="#contact">Contact us</a><a href="https://wa.me/250787631823">WhatsApp</a>
 </div></div>
 </div>
 <div class="copyright">© <span id="year"></span> Rwanda Past Papers. All rights reserved.</div>
@@ -534,7 +534,7 @@ function cardHtml(p){
  if(vid)links+=`<a href="${esc(vid)}" target="_blank" rel="noopener">▶ Video</a>`;
  links+=resourceLinksHtml(resources);
 
- if(p.r2_key){
+ if(p.has_document){
   links+=`
    <button class="exam-open" onclick="requestPaidAccess('${esc(p.id)}','exam_access','${esc(postTitle(p))}')">▶ Start Exam · 100 RWF</button>
    <button onclick="requestPaidAccess('${esc(p.id)}','pdf_download','${esc(postTitle(p))}')">↓ PDF Download · 2,000 RWF</button>
