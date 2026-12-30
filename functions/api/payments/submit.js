@@ -1,5 +1,15 @@
 export async function onRequestPost({ request, env }) {
   try {
+    // The private payment-verification recipient is configuration-only.
+    // It must never be included in public responses or browser content.
+    const paymentVerificationEmailConfigured =
+      typeof env.PAYMENT_VERIFICATION_EMAIL === "string" &&
+      env.PAYMENT_VERIFICATION_EMAIL.trim().length > 0;
+
+    if (!paymentVerificationEmailConfigured) {
+      console.error("PAYMENT_VERIFICATION_EMAIL is not configured.");
+    }
+
     const data = await request.json();
     const {
       post_id,
