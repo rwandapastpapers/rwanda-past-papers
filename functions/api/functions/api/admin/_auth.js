@@ -20,9 +20,15 @@ async function sign(value, secret) {
     new TextEncoder().encode(value)
   );
 
-  return Array.from(new Uint8Array(signature))
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
+  let binary = "";
+  for (const byte of new Uint8Array(signature)) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 function constantTimeEqual(a, b) {
@@ -48,6 +54,7 @@ export async function requireAdmin(request, env) {
     if (parts.length !== 2) return false;
 
     const [encoded, suppliedSignature] = parts;
+
     const expectedSignature = await sign(
       encoded,
       env.ADMIN_SESSION_SECRET
