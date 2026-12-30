@@ -24,6 +24,26 @@ async function hashToken(token) {
     .join("");
 }
 
+async function hasValidPaymentProof(env, payment) {
+  const key = payment.proof_r2_key;
+  if (
+    typeof key !== "string" ||
+    !key.startsWith(`payment-proofs/${payment.id}/`)
+  ) {
+    return false;
+  }
+
+  const proof = await env.DOCS_BUCKET.head(key);
+  return Boolean(
+    proof &&
+    proof.size > 0 &&
+    proof.size <= 5 * 1024 * 1024 &&
+    ["image/jpeg", "image/png", "image/webp"].includes(
+      proof.httpMetadata?.contentType
+    )
+  );
+}
+
 export async function onRequestPost({ request, env }) {
   try {
     const auth = await requireAdmin(request, env);
@@ -67,7 +87,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const payment = await env.DB.prepare(`
-      SELECT id, post_id, purpose, status
+      SELECT id, post_id, purpose, status, proof_r2_key
       FROM payments
       WHERE id = ?
     `).bind(paymentId).first();
@@ -78,6 +98,12 @@ export async function onRequestPost({ request, env }) {
 
     if (payment.status !== "pending") {
       return json({ error: "This payment has already been reviewed." }, 409);
+    }
+
+    if (!(await hasValidPaymentProof(env, payment))) {
+      return json({
+        error: "A valid uploaded payment proof is required before approval."
+      }, 409);
     }
 
     const rawToken = makeToken();

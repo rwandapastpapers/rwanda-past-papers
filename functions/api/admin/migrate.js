@@ -75,10 +75,11 @@ export async function onRequestPost({ request, env }) {
         failed.push({ name, status: res.status });
         continue;
       }
-      await env.DOCS_BUCKET.put(r2Key, res.body, {
+      const stored = await env.DOCS_BUCKET.put(r2Key, res.body, {
+        onlyIf: { etagDoesNotMatch: "*" },
         httpMetadata: { contentType: MIME_MAP[ext] || "application/octet-stream" },
       });
-      copied.push({ name, r2_key: r2Key, skipped: false });
+      copied.push({ name, r2_key: r2Key, skipped: !stored });
     } catch (err) {
       failed.push({ name, error: String(err?.message || err) });
     }

@@ -44,6 +44,12 @@ export async function onRequestPost({ request, env }) {
         { status: 500 }
       );
     }
+    if (!env.DB) {
+      return Response.json(
+        { success: false, error: "Admin session storage is not configured." },
+        { status: 500 }
+      );
+    }
 
     const data = await request.json();
     const password = data?.password;
@@ -77,6 +83,13 @@ export async function onRequestPost({ request, env }) {
     const signature = await sign(encoded, env.ADMIN_SESSION_SECRET);
     const token = `${encoded}.${signature}`;
 
+    await env.DB.prepare(
+      "DELETE FROM admin_sessions WHERE expires_at <= ?"
+    ).bind(Math.floor(Date.now() / 1000)).run();
+    await env.DB.prepare(
+      "INSERT INTO admin_sessions (nonce, expires_at) VALUES (?, ?)"
+    ).bind(payload.nonce, payload.exp).run();
+
     return new Response(
       JSON.stringify({ success: true, message: "Admin login successful." }),
       {
@@ -88,10 +101,11 @@ export async function onRequestPost({ request, env }) {
         }
       }
     );
-  } catch {
+  } catch (error) {
+    console.error("Admin login error:", error);
     return Response.json(
       { success: false, error: "Unable to process login." },
-      { status: 400 }
+      { status: 500 }
     );
   }
 }
