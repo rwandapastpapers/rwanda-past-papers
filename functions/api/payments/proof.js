@@ -68,9 +68,17 @@ export async function onRequestPost({ request, env }) {
 
     const key = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${detectedFormat.extension}`;
 
-    await env.DOCS_BUCKET.put(key, fileBytes, {
+    const stored = await env.DOCS_BUCKET.put(key, fileBytes, {
+      onlyIf: { etagDoesNotMatch: "*" },
       httpMetadata: { contentType: detectedFormat.mimeType }
     });
+
+    if (!stored) {
+      return Response.json(
+        { success: false, error: "Payment proof already exists and was not overwritten." },
+        { status: 409 }
+      );
+    }
 
     await env.DB.prepare(
       "UPDATE payments SET proof_r2_key = ? WHERE id = ? AND status = 'pending'"
