@@ -1,3 +1,5 @@
+import { requireAdmin } from "./_auth.js";
+
 const MIME_MAP = {
   pdf: "application/pdf",
   html: "text/html; charset=utf-8",
@@ -41,9 +43,17 @@ const FILES = [
 ];
 
 export async function onRequestPost({ request, env }) {
+  if (!(await requireAdmin(request, env))) {
+    return Response.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  }
+
   const supabaseUrl = (env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
-  if (!supabaseUrl) return Response.json({ error: "Missing SUPABASE_URL" }, { status: 500 });
-  if (!env.DOCS_BUCKET) return Response.json({ error: "Missing DOCS_BUCKET" }, { status: 500 });
+  if (!supabaseUrl) {
+    return Response.json({ success: false, error: "Missing migration source SUPABASE_URL." }, { status: 500 });
+  }
+  if (!env.DOCS_BUCKET) {
+    return Response.json({ success: false, error: "Missing DOCS_BUCKET." }, { status: 500 });
+  }
 
   const body = await request.json().catch(() => ({}));
   const start = Math.max(0, Number(body.start || 0));
@@ -54,10 +64,10 @@ export async function onRequestPost({ request, env }) {
 
   for (const name of batch) {
     const ext = name.split(".").pop().toLowerCase();
-    const r2_key = `docs/${name}`;
+    const r2Key = `docs/${name}`;
     try {
-      if (await env.DOCS_BUCKET.head(r2_key)) {
-        copied.push({ name, r2_key, skipped: true });
+      if (await env.DOCS_BUCKET.head(r2Key)) {
+        copied.push({ name, r2_key: r2Key, skipped: true });
         continue;
       }
       const res = await fetch(`${supabaseUrl}/storage/v1/object/public/post-assets/${encodeURIComponent(name)}`);
@@ -65,10 +75,10 @@ export async function onRequestPost({ request, env }) {
         failed.push({ name, status: res.status });
         continue;
       }
-      await env.DOCS_BUCKET.put(r2_key, res.body, {
+      await env.DOCS_BUCKET.put(r2Key, res.body, {
         httpMetadata: { contentType: MIME_MAP[ext] || "application/octet-stream" },
       });
-      copied.push({ name, r2_key, skipped: false });
+      copied.push({ name, r2_key: r2Key, skipped: false });
     } catch (err) {
       failed.push({ name, error: String(err?.message || err) });
     }

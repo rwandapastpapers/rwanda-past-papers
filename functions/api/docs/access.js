@@ -30,16 +30,18 @@ export async function onRequestGet({ request, env }) {
       );
     }
 
-    const tokenHash = await hashToken(tokenMatch[1]);
+    const tokenHash = await hashToken(tokenMatch[1].toLowerCase());
 
     const entitlement = await env.DB.prepare(`
       SELECT e.id, p.r2_key, p.title_en
       FROM entitlements e
       INNER JOIN posts p ON p.id = e.post_id
+      INNER JOIN payments payment ON payment.id = e.payment_id
       WHERE e.token_hash = ?
         AND e.post_id = ?
         AND e.purpose = ?
         AND e.status = 'active'
+        AND payment.status = 'approved'
         AND p.status = 'published'
         AND (e.expires_at IS NULL OR e.expires_at > CURRENT_TIMESTAMP)
       LIMIT 1

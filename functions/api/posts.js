@@ -16,6 +16,10 @@ export async function onRequestGet({ env }) {
         video_url,
         thumbnail_url,
         resources,
+        CASE
+          WHEN r2_key IS NOT NULL AND r2_key <> '' THEN 1
+          ELSE 0
+        END AS has_document,
         created_at
       FROM posts
       WHERE status = 'published'

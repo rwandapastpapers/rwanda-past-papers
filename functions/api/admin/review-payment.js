@@ -26,6 +26,7 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json();
     const paymentId = String(body.payment_id || "").trim();
     const action = String(body.action || "").trim();
+    const adminNote = String(body.admin_note ?? body.note ?? "").trim();
 
     if (!paymentId || !["approve", "reject"].includes(action)) {
       return Response.json(
@@ -57,9 +58,9 @@ export async function onRequestPost({ request, env }) {
     if (action === "reject") {
       const result = await env.DB.prepare(`
         UPDATE payments
-        SET status = 'rejected', reviewed_at = ?
+        SET status = 'rejected', reviewed_at = ?, admin_note = ?
         WHERE id = ? AND status = 'pending'
-      `).bind(reviewedAt, paymentId).run();
+      `).bind(reviewedAt, adminNote || null, paymentId).run();
 
       if (!result.meta.changes) {
         return Response.json(
@@ -78,19 +79,25 @@ export async function onRequestPost({ request, env }) {
     const results = await env.DB.batch([
       env.DB.prepare(`
         UPDATE payments
-        SET status = 'approved', reviewed_at = ?
+        SET status = 'approved', reviewed_at = ?, admin_note = ?
         WHERE id = ? AND status = 'pending'
-      `).bind(reviewedAt, paymentId),
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
+      `).bind(reviewedAt, adminNote || null, paymentId),
 
       env.DB.prepare(`
-        INSERT INTO entitlements
-        (id, payment_id, post_id, purpose, token_hash, status)
-        SELECT ?, id, post_id, purpose, ?, 'active'
+        INSERT INTO entitlements (
+          id, payment_id, post_id, purpose,
+          token_hash, status, created_at
+        )
+        SELECT ?, id, post_id, purpose, ?, 'active', ?
         FROM payments
-        WHERE id = ? AND status = 'approved'
-          AND reviewed_at = ?
-          AND changes() > 0
-      `).bind(entitlementId, tokenHash, paymentId, reviewedAt)
+        WHERE id = ? AND status = 'approved' AND reviewed_at = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
+      `).bind(entitlementId, tokenHash, reviewedAt, paymentId, reviewedAt)
     ]);
 
     if (!results[0].meta.changes || !results[1].meta.changes) {

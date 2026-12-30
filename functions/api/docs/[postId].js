@@ -39,7 +39,7 @@ export async function onRequestGet({ request, env, params }) {
       );
     }
 
-    const tokenHash = await hashToken(match[1]);
+    const tokenHash = await hashToken(match[1].toLowerCase());
 
     const entitlement = await env.DB.prepare(`
       SELECT
@@ -49,10 +49,12 @@ export async function onRequestGet({ request, env, params }) {
         p.title_en
       FROM entitlements e
       INNER JOIN posts p ON p.id = e.post_id
+      INNER JOIN payments payment ON payment.id = e.payment_id
       WHERE e.token_hash = ?
         AND e.post_id = ?
         AND e.purpose = ?
         AND e.status = 'active'
+        AND payment.status = 'approved'
         AND p.status = 'published'
         AND (
           e.expires_at IS NULL

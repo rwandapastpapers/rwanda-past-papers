@@ -534,7 +534,7 @@ function cardHtml(p){
  if(vid)links+=`<a href="${esc(vid)}" target="_blank" rel="noopener">▶ Video</a>`;
  links+=resourceLinksHtml(resources);
 
- if(p.r2_key){
+ if(p.has_document){
   links+=`
    <button class="exam-open" onclick="requestPaidAccess('${esc(p.id)}','exam_access','${esc(postTitle(p))}')">▶ Start Exam · 100 RWF</button>
    <button onclick="requestPaidAccess('${esc(p.id)}','pdf_download','${esc(postTitle(p))}')">↓ PDF Download · 2,000 RWF</button>

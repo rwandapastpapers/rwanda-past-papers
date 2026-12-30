@@ -9,16 +9,8 @@ function json(data, status = 200) {
 }
 
 function makeToken() {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function hashToken(token) {
@@ -40,7 +32,7 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json();
     const paymentId = String(body.payment_id || "").trim();
     const decision = String(body.decision || "").trim();
-    const adminNote = String(body.admin_note || "").trim();
+    const adminNote = String(body.admin_note ?? body.note ?? "").trim();
 
     if (!paymentId) {
       return json({ error: "Payment ID is required." }, 400);
@@ -99,6 +91,9 @@ export async function onRequestPost({ request, env }) {
             reviewed_at = ?,
             admin_note = ?
         WHERE id = ? AND status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
+          )
       `).bind(reviewedAt, adminNote || null, paymentId),
 
       env.DB.prepare(`
@@ -108,19 +103,16 @@ export async function onRequestPost({ request, env }) {
         )
         SELECT ?, id, post_id, purpose, ?, 'active', ?
         FROM payments
-        WHERE id = ?
-          AND status = 'approved'
-          AND reviewed_at = ?
+        WHERE id = ? AND status = 'approved' AND reviewed_at = ?
           AND NOT EXISTS (
-            SELECT 1 FROM entitlements WHERE payment_id = ?
+            SELECT 1 FROM entitlements WHERE payment_id = payments.id
           )
       `).bind(
         entitlementId,
         tokenHash,
         reviewedAt,
         paymentId,
-        reviewedAt,
-        paymentId
+        reviewedAt
       )
     ]);
 
