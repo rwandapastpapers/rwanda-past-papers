@@ -17,6 +17,16 @@ const publicFiles = [
 ];
 
 const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+assert.match(
+  index,
+  /<input[^>]*id=["']search["'][^>]*autocomplete=["']off["']/i,
+  "The search input must disable browser autofill"
+);
+assert.match(
+  index,
+  /<input[^>]*id=["']search["'][^>]*spellcheck=["']false["']/i,
+  "The search input must disable browser spelling/autofill assistance"
+);
 const publicAddress = "ngndhjohn@" + "gmail.com";
 const publicAddressMatches = index.match(
   /ngndhjohn@gmail\.com/g
@@ -122,5 +132,22 @@ assert.equal(
   false,
   "The payment verification email or secret configuration value must not be logged or returned"
 );
+
+const ads = fs.readFileSync(path.join(root, "ads.txt"), "utf8");
+assert.match(ads, /pub-1272738362266216/, "The approved AdSense publisher ID must remain in ads.txt");
+assert.equal(
+  (index.match(/ca-pub-1272738362266216/g) || []).length,
+  1,
+  "The approved AdSense publisher ID must remain configured exactly once"
+);
+
+const thumbnailEndpoint = fs.readFileSync(
+  path.join(functionsDir, "api/admin/thumbnail.js"),
+  "utf8"
+);
+assert.match(thumbnailEndpoint, /requireAdmin/, "Thumbnail uploads must require admin authentication");
+assert.match(thumbnailEndpoint, /detectImage/, "Thumbnail uploads must validate image signatures");
+assert.match(thumbnailEndpoint, /MAX_SIZE/, "Thumbnail uploads must enforce a size limit");
+assert.match(thumbnailEndpoint, /thumbnails\/\$\{postId\}/, "Thumbnails must be stored securely in R2");
 
 console.log("Privacy checks passed.");
