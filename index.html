@@ -201,7 +201,7 @@ main.legal-mode>.legal-page{display:block!important}
 <p>Search scholarships, jobs and examination resources.</p>
 </div>
 <div class="search">
-<input id="search" type="search" placeholder="Search scholarships, jobs, past papers..." oninput="renderAll()">
+<input id="search" type="search" name="rpp-search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search scholarships, jobs, past papers..." oninput="renderAll()">
 <button class="btn blue" onclick="renderAll()">Search</button>
 </div>
 <div class="filters">
@@ -369,7 +369,9 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <div class="admin-field"><label>Deadline (optional)</label><input id="deadline" placeholder="e.g. 30 November 2026"></div>
 <div class="admin-field"><label>Application / official link</label><input id="applicationUrl" type="url" placeholder="https://..."></div>
 <div class="admin-field"><label>YouTube video link</label><input id="videoUrl" type="url" placeholder="https://youtube.com/..."></div>
-<div class="admin-field"><label>Thumbnail image URL</label><input id="thumbnailUrl" type="url" placeholder="https://..."></div>
+<div class="admin-field full"><label>Thumbnail image upload</label><input id="thumbnailFile" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewThumbnail(this)">
+<div id="thumbnailPreview" class="empty" style="min-height:72px;margin-top:8px">No thumbnail selected.</div></div>
+<div class="admin-field"><label>Thumbnail image URL (optional fallback)</label><input id="thumbnailUrl" type="url" autocomplete="off" placeholder="https://..." oninput="previewThumbnailUrl(this.value)"></div>
 <div class="admin-field full"><label>Private document for paid access (PDF, HTML or DOCX, maximum 25 MB)</label><input id="privateDoc" type="file" accept=".pdf,.html,.docx"></div>
 <div class="admin-field full"><label>Optional public resource links (one URL per line)</label><textarea id="resourceLinks" placeholder="https://example.com/resource.pdf"></textarea></div>
 </div>
@@ -451,10 +453,48 @@ function esc(s=""){
  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function safeUrl(s){
+ if(typeof s==="string" && s.startsWith("/api/thumbnails/")){
+  return s;
+ }
  try{
   const u=new URL(s);
   return ["http:","https:"].includes(u.protocol)?u.href:"";
  }catch{return "";}
+}
+function previewThumbnail(input){
+ const preview=$("thumbnailPreview");
+ const file=input.files&&input.files[0];
+ if(!file){
+  preview.innerHTML="No thumbnail selected.";
+  return;
+ }
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type)){
+  preview.textContent="Choose a JPEG, PNG or WebP image.";
+  input.value="";
+  return;
+ }
+ if(file.size>5*1024*1024){
+  preview.textContent="Thumbnail must be 5 MB or smaller.";
+  input.value="";
+  return;
+ }
+ preview.innerHTML="";
+ const image=document.createElement("img");
+ image.src=URL.createObjectURL(file);
+ image.alt="Thumbnail preview";
+ image.style.cssText="max-width:240px;max-height:120px;border-radius:8px";
+ image.onload=()=>URL.revokeObjectURL(image.src);
+ preview.appendChild(image);
+}
+function previewThumbnailUrl(value){
+ if($("thumbnailFile").files.length)return;
+ const preview=$("thumbnailPreview");
+ const url=safeUrl(value.trim());
+ if(!url){
+  preview.textContent="No thumbnail selected.";
+  return;
+ }
+ preview.innerHTML=`<img src="${esc(url)}" alt="Thumbnail preview" style="max-width:240px;max-height:120px;border-radius:8px">`;
 }
 function postTitle(p){return lang==="rw"?(p.title_rw||p.title_en):p.title_en;}
 function postSummary(p){return lang==="rw"?(p.summary_rw||p.summary_en):p.summary_en;}
@@ -735,6 +775,8 @@ function newPost(){
  $("postType").value="Scholarship";
  $("postStatus").value="draft";
  $("privateDoc").value="";
+ $("thumbnailFile").value="";
+ $("thumbnailPreview").innerHTML="No thumbnail selected.";
  $("formHeading").textContent="Add a post";
 }
 
@@ -788,6 +830,15 @@ async function savePost(){
   }
 
   const savedId=result.id||result.post?.id||id;
+  const thumbnail=$("thumbnailFile").files[0];
+  if(thumbnail){
+   if(!savedId)throw new Error("Post saved, but its ID was not returned. Refresh and edit the post to upload the thumbnail.");
+   const form=new FormData();
+   form.append("post_id",savedId);
+   form.append("file",thumbnail);
+   const uploaded=await api("/api/admin/thumbnail",{method:"POST",body:form});
+   row.thumbnail_url=uploaded.thumbnail_url||row.thumbnail_url;
+  }
   const file=$("privateDoc").files[0];
 
   if(file){
@@ -845,6 +896,8 @@ function editPost(id){
  $("applicationUrl").value=p.application_url||"";
  $("videoUrl").value=p.video_url||"";
  $("thumbnailUrl").value=p.thumbnail_url||"";
+ $("thumbnailFile").value="";
+ previewThumbnailUrl(p.thumbnail_url||"");
  $("resourceLinks").value=(Array.isArray(p.resources)?p.resources:[]).map(r=>r.url).join("\n");
  $("privateDoc").value="";
  $("formHeading").textContent="Edit post";
