@@ -46,5 +46,8 @@ assert.match(index, /id="paymentOption"/, "Payment form must submit the selected
 assert.match(index, /id="paymentProof"/, "Payment form must collect the screenshot");
 assert.doesNotMatch(index, /id="transactionId"/, "Customer must not be asked to enter a separate transaction ID");
 assert.match(index, /api\("\/api\/payments\/submit"/, "Payment form must use the single-step submission endpoint");
+assert.match(index, /startPaymentStatusPolling\(pending\)/, "Customer browser must poll its own payment after submission");
+assert.match(index, /resumePendingPaymentChecks\(\)/, "Pending payment checks must resume after refresh");
+assert.match(index, /api\/payments\/status/, "Customer browser must use the private payment status endpoint");
 
 console.log("Payment flow source checks passed. These are static checks, not live Cloudflare integration tests.");
