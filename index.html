@@ -937,7 +937,7 @@ async function loadPayments(){
     <div>
      <b>${esc(p.payer_name)} — ${esc(p.amount_rwf)} RWF</b>
      <small>Post: ${esc(p.post_id)} | ${esc(p.provider)} | ${esc(p.phone)}</small>
-     <small>Payment method: MTN MoMo | Status: ${esc(p.status)}</small>
+     <small>Payment method: MTN MoMo | Destination: ${p.payment_option==="mtn_option_2"?"Merchant code 652792":"0787631823"} | Status: ${esc(p.status)}</small>
      <small>Proof: ${p.has_proof?"Uploaded":"Not uploaded"}</small>
      ${p.has_proof?`<button class="admin-btn graybtn" onclick="viewProof('${esc(p.id)}')">View proof</button>`:""}
     </div>
