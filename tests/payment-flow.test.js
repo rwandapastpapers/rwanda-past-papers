@@ -21,7 +21,7 @@ assert.match(submit, /DOCS_BUCKET\.put\(proofKey/, "Screenshot must be saved to 
 assert.match(submit, /proof_r2_key, payment_option, customer_token_hash, status/, "Payment row must store proof key, selected destination, and customer token hash");
 assert.match(submit, /customer_token: customerToken/, "Only the submitting customer receives the raw access token");
 assert.match(submit, /customerTokenHash/, "Only the token hash is persisted in D1");
-assert.match(submit, /VALUES \(\?, \?, \?, \?, \?, \?, \?, '', \?, \?, 'pending'\)/, "Legacy transaction ID must be stored as an empty placeholder");
+assert.match(submit, /VALUES \(\?, \?, \?, \?, \?, \?, \?, '', \?, \?, \?, 'pending'\)/, "Legacy transaction ID must be stored as an empty placeholder");
 assert.match(submit, /env\.PAYMENT_VERIFICATION_EMAIL/, "Notification recipient must come from server configuration");
 
 assert.match(adminPayments, /requireAdmin/, "Payment list must require admin authentication");
