@@ -123,8 +123,8 @@ export async function onRequestPost({ request, env }) {
       INSERT INTO payments (
         id, post_id, purpose, amount_rwf, provider,
         payer_name, phone, customer_transaction_id,
-        proof_r2_key, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, 'pending')
+        proof_r2_key, payment_option, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'pending')
     `).bind(
       paymentId,
       postId,
@@ -133,7 +133,8 @@ export async function onRequestPost({ request, env }) {
       provider,
       payerName,
       normalizedPhone,
-      proofKey
+      proofKey,
+      paymentOption
     ).run();
 
     if (!inserted.meta?.changes) {
@@ -145,10 +146,56 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
+
+    // Email is best-effort: a provider outage must never undo a saved payment.
+    const notificationRecipient = String(env.PAYMENT_VERIFICATION_EMAIL || "").trim();
+    const resendKey = String(env.RESEND_API_KEY || "").trim();
+    const emailFrom = String(env.EMAIL_FROM || "").trim();
+    let emailNotification = "not_configured";
+    if (notificationRecipient && resendKey && emailFrom) {
+      const optionLabel = paymentOption === "mtn_option_1"
+        ? "MTN MoMo — 0787631823 (Ngendahayo Jean)"
+        : "MTN MoMo — merchant code 652792 (Jean)";
+      const reviewUrl = new URL("/", request.url).toString();
+      try {
+        const emailResponse = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${resendKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            from: emailFrom,
+            to: [notificationRecipient],
+            subject: `Payment pending verification — ${amount} RWF`,
+            text: [
+              "A new payment has been submitted.",
+              `Customer: ${payerName}`,
+              `Phone: ${normalizedPhone}`,
+              `Amount: ${amount} RWF`,
+              `Payment option: ${optionLabel}`,
+              `Post ID: ${postId}`,
+              `Purpose: ${purpose}`,
+              `Submitted: ${new Date().toISOString()}`,
+              `Admin review: ${reviewUrl}`
+            ].join("\\n")
+          })
+        });
+        emailNotification = emailResponse.ok ? "sent" : "failed";
+        if (!emailResponse.ok) {
+          console.error("Payment notification email failed with HTTP", emailResponse.status);
+        }
+      } catch {
+        emailNotification = "failed";
+        console.error("Payment notification email request failed.");
+      }
+    }
+
     return Response.json({
       success: true,
       message: "Ubwishyu bwoherejwe. Buzasuzumwa n'ubuyobozi.",
       payment_id: paymentId,
+      email_notification: emailNotification,
       payment_reference: paymentId,
       amount_rwf: amount,
       provider,
