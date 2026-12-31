@@ -403,7 +403,7 @@ Uhabwa: <strong>Ngendahayo Jean</strong><br>
 Telefone: <strong>0787631823</strong><br>
 Kode: <strong id="mtnCodeOne">*182*1*1*0787631823#</strong><br>
 <button type="button" class="admin-btn graybtn" onclick="copyMtnCode('mtnCodeOne')">Koporora kode</button>
-<button type="button" class="admin-btn" onclick="payMtn('182*1*1*0787631823')">Kanda wishyure</button>
+<button type="button" class="admin-btn" onclick="payMtn('182*1*1*0787631823','mtn_option_1')">Kanda wishyure</button>
 </div>
 <div class="notice">
 <strong>MTN MoMo — Uburyo bwa 2</strong><br>
@@ -411,7 +411,7 @@ Uhabwa: <strong>Jean</strong><br>
 Merchant code: <strong>652792</strong><br>
 Kode: <strong id="mtnCodeTwo">*182*8*1*652792#</strong><br>
 <button type="button" class="admin-btn graybtn" onclick="copyMtnCode('mtnCodeTwo')">Koporora kode</button>
-<button type="button" class="admin-btn" onclick="payMtn('182*8*1*652792')">Kanda wishyure</button>
+<button type="button" class="admin-btn" onclick="payMtn('182*8*1*652792','mtn_option_2')">Kanda wishyure</button>
 </div>
 <p class="notice">Umaze kwishyura, uzuza amakuru akurikira maze wohereze ifoto igaragaza ubwishyu. Ntusabwa konti cyangwa kongera kwandika transaction ID; igaragara ku ifoto. Uburenganzira buzatangwa nyuma yo kugenzura ubwishyu.</p>
 <input type="hidden" id="paymentPostId">
@@ -645,8 +645,9 @@ async function copyMtnCode(id){
   prompt("Koporora iyi kode:",code);
  }
 }
-function payMtn(code){
+function payMtn(code,option){
  // Android/iOS may offer the dialer/USSD handler; device support varies.
+ $("paymentOption").value=option;
  window.location.href="tel:*"+code+"%23";
 }
 async function submitPayment(){
@@ -934,7 +935,7 @@ async function loadPayments(){
     <div>
      <b>${esc(p.payer_name)} — ${esc(p.amount_rwf)} RWF</b>
      <small>Post: ${esc(p.post_id)} | ${esc(p.provider)} | ${esc(p.phone)}</small>
-     <small>Transaction: ${esc(p.customer_transaction_id)} | Status: ${esc(p.status)}</small>
+     <small>Payment method: MTN MoMo | Status: ${esc(p.status)}</small>
      <small>Proof: ${p.has_proof?"Uploaded":"Not uploaded"}</small>
      ${p.has_proof?`<button class="admin-btn graybtn" onclick="viewProof('${esc(p.id)}')">View proof</button>`:""}
     </div>
