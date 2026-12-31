@@ -104,6 +104,10 @@ export async function onRequestPost({ request, env }) {
     const provider = "mtn_momo";
     const amount = purpose === "exam_access" ? 100 : 2000;
     const paymentId = crypto.randomUUID();
+    const customerTokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const customerToken = Array.from(customerTokenBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    const customerTokenDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(customerToken));
+    const customerTokenHash = Array.from(new Uint8Array(customerTokenDigest), byte => byte.toString(16).padStart(2, "0")).join("");
     proofKey = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${detectedFormat.extension}`;
 
     const stored = await env.DOCS_BUCKET.put(proofKey, fileBytes, {
@@ -123,8 +127,8 @@ export async function onRequestPost({ request, env }) {
       INSERT INTO payments (
         id, post_id, purpose, amount_rwf, provider,
         payer_name, phone, customer_transaction_id,
-        proof_r2_key, payment_option, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, 'pending')
+        proof_r2_key, payment_option, customer_token_hash, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'pending')
     `).bind(
       paymentId,
       postId,
@@ -134,7 +138,8 @@ export async function onRequestPost({ request, env }) {
       payerName,
       normalizedPhone,
       proofKey,
-      paymentOption
+      paymentOption,
+      customerTokenHash
     ).run();
 
     if (!inserted.meta?.changes) {
@@ -195,6 +200,7 @@ export async function onRequestPost({ request, env }) {
       success: true,
       message: "Ubwishyu bwoherejwe. Buzasuzumwa n'ubuyobozi.",
       payment_id: paymentId,
+      customer_token: customerToken,
       email_notification: emailNotification,
       payment_reference: paymentId,
       amount_rwf: amount,
