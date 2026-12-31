@@ -2,16 +2,6 @@ export async function onRequestPost({ request, env }) {
   let proofKey = null;
 
   try {
-    // Keep the verification recipient server-side. No email provider is
-    // configured in this project yet, so submission must not claim an email
-    // was sent or fail solely because notifications are unavailable.
-    const paymentVerificationEmailConfigured =
-      typeof env.PAYMENT_VERIFICATION_EMAIL === "string" &&
-      env.PAYMENT_VERIFICATION_EMAIL.trim().length > 0;
-    if (!paymentVerificationEmailConfigured) {
-      console.warn("Payment verification email recipient is not configured.");
-    }
-
     if (!env.DB || !env.DOCS_BUCKET) {
       return Response.json(
         { success: false, error: "Payment service is temporarily unavailable." },
@@ -162,8 +152,7 @@ export async function onRequestPost({ request, env }) {
       payment_reference: paymentId,
       amount_rwf: amount,
       provider,
-      status: "pending",
-      email_notification_configured: paymentVerificationEmailConfigured
+      status: "pending"
     }, {
       headers: { "Cache-Control": "no-store" }
     });
