@@ -7,7 +7,7 @@ export async function onRequestGet({ request, env }) {
   try {
     if (!env.DB) return Response.json({ success: false, error: "Payment status is unavailable." }, { status: 503 });
     const authorization = request.headers.get("Authorization") || "";
-    const match = authorization.match(/^Bearer\\s+([a-f0-9]{64})$/i);
+    const match = authorization.match(/^Bearer\s+([a-f0-9]{64})$/i);
     if (!match) return Response.json({ success: false, error: "Valid payment session required." }, { status: 401 });
     const tokenHash = await hashToken(match[1].toLowerCase());
     const payment = await env.DB.prepare(`
