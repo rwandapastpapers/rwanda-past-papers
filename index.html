@@ -391,34 +391,42 @@ WhatsApp: <a href="https://wa.me/250787631823" target="_blank" rel="noopener">+2
 <!-- PAYMENT FORM -->
 <div class="modal" id="paymentModal">
 <div class="modal-box">
-<h2>Payment submission</h2>
+<h2>EMEZA UBWISHYU</h2>
 <p id="paymentPostTitle"></p>
 <div class="notice">
-<strong>Exam access: 100 RWF</strong><br>
-<strong>PDF download: 2,000 RWF</strong><br><br>
-MTN MoMo: <strong>0787631823</strong><br>
-Airtel Money merchant code: <strong>652792</strong>
+<strong>Exam / practice access: 100 RWF</strong><br>
+<strong>Past paper / document download: 2,000 RWF</strong>
 </div>
-<p class="notice">Make the payment using the details above. Then enter your transaction details and upload a screenshot of the payment. Access is provided after administrator verification.</p>
+<div class="notice">
+<strong>MTN MoMo — Uburyo bwa 1</strong><br>
+Uhabwa: <strong>Ngendahayo Jean</strong><br>
+Telefone: <strong>0787631823</strong><br>
+Kode: <strong id="mtnCodeOne">*182*1*1*0787631823#</strong><br>
+<button type="button" class="admin-btn graybtn" onclick="copyMtnCode('mtnCodeOne')">Koporora kode</button>
+<button type="button" class="admin-btn" onclick="payMtn('182*1*1*0787631823','mtn_option_1')">Kanda wishyure</button>
+</div>
+<div class="notice">
+<strong>MTN MoMo — Uburyo bwa 2</strong><br>
+Uhabwa: <strong>Jean</strong><br>
+Merchant code: <strong>652792</strong><br>
+Kode: <strong id="mtnCodeTwo">*182*8*1*652792#</strong><br>
+<button type="button" class="admin-btn graybtn" onclick="copyMtnCode('mtnCodeTwo')">Koporora kode</button>
+<button type="button" class="admin-btn" onclick="payMtn('182*8*1*652792','mtn_option_2')">Kanda wishyure</button>
+</div>
+<p class="notice">Umaze kwishyura, uzuza amakuru akurikira maze wohereze ifoto igaragaza ubwishyu. Ntusabwa konti cyangwa kongera kwandika transaction ID; igaragara ku ifoto. Uburenganzira buzatangwa nyuma yo kugenzura ubwishyu.</p>
 <input type="hidden" id="paymentPostId">
 <input type="hidden" id="paymentPurpose">
-<label>Payment purpose</label>
-<select id="paymentProvider">
-<option value="mtn_momo">MTN MoMo</option>
-<option value="airtel_money">Airtel Money</option>
-</select>
-<label>Your full name</label>
-<input id="payerName" autocomplete="name">
-<label>Phone number used for payment</label>
-<input id="payerPhone" placeholder="07XXXXXXXX">
-<label>Transaction ID</label>
-<input id="transactionId" placeholder="Enter transaction reference">
-<label>Payment proof screenshot</label>
-<input id="paymentProof" type="file" accept="image/jpeg,image/png,image/webp">
+<input type="hidden" id="paymentOption" value="mtn_option_1">
+<label>Izina ry'uwishyuye</label>
+<input id="payerName" autocomplete="name" required>
+<label>Nimero ya telefone yakoreshejwe mu kwishyura</label>
+<input id="payerPhone" placeholder="07XXXXXXXX" inputmode="tel" required>
+<label>Ifoto y'ubwishyu (JPG, PNG cyangwa WebP; ntirenze 5 MB)</label>
+<input id="paymentProof" type="file" accept="image/jpeg,image/png,image/webp" required>
 <div id="paymentMessage" class="notice hidden"></div>
 <div class="admin-actions">
-<button class="admin-btn" onclick="submitPayment()">Submit payment</button>
-<button class="admin-btn graybtn" onclick="closePayment()">Cancel</button>
+<button class="admin-btn" onclick="submitPayment()">Ohereza ubwishyu</button>
+<button class="admin-btn graybtn" onclick="closePayment()">Funga</button>
 </div>
 </div>
 </div>
@@ -622,45 +630,60 @@ function requestPaidAccess(postId,purpose,title){
  }
  $("paymentPostId").value=postId;
  $("paymentPurpose").value=purpose;
+ $("paymentOption").value="mtn_option_1";
  $("paymentPostTitle").textContent=title;
  $("paymentModal").classList.add("show");
  $("paymentMessage").classList.add("hidden");
 }
 function closePayment(){$("paymentModal").classList.remove("show");}
 
+async function copyMtnCode(id){
+ $("paymentOption").value=id==="mtnCodeTwo"?"mtn_option_2":"mtn_option_1";
+ const code=$(id).textContent.trim();
+ try{
+  await navigator.clipboard.writeText(code);
+  alert("Kode yakoporowe.");
+ }catch{
+  prompt("Koporora iyi kode:",code);
+ }
+}
+function payMtn(code,option){
+ // Android/iOS may offer the dialer/USSD handler; device support varies.
+ $("paymentOption").value=option;
+ window.location.href="tel:*"+code+"%23";
+}
 async function submitPayment(){
  const postId=$("paymentPostId").value;
  const purpose=$("paymentPurpose").value;
- const provider=$("paymentProvider").value;
  const payer_name=$("payerName").value.trim();
  const phone=$("payerPhone").value.trim();
- const customer_transaction_id=$("transactionId").value.trim();
  const proof=$("paymentProof").files[0];
+ const payment_option=$("paymentOption").value;
  const message=$("paymentMessage");
 
  try{
-  if(!payer_name||!phone||!customer_transaction_id)throw new Error("Complete all payment details.");
-  if(!proof)throw new Error("Upload your payment screenshot.");
-  if(proof.size>5*1024*1024)throw new Error("Payment screenshot must not exceed 5 MB.");
+  if(!payer_name||!phone)throw new Error("Uzuza izina na nimero ya telefone.");
+  if(!proof)throw new Error("Shyiraho ifoto y'ubwishyu.");
+  if(proof.size<1||proof.size>5*1024*1024)throw new Error("Ifoto ntigomba kurenza 5 MB.");
 
   message.className="notice";
-  message.textContent="Submitting payment details…";
-
-  const payment=await api("/api/payments/submit",{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({post_id:postId,purpose,provider,payer_name,phone,customer_transaction_id})
-  });
+  message.textContent="Turimo kohereza ubwishyu n'ifoto yabwo…";
 
   const form=new FormData();
-  form.append("payment_id",payment.payment_id||payment.id);
+  form.append("post_id",postId);
+  form.append("purpose",purpose);
+  form.append("payment_option",payment_option);
+  form.append("payer_name",payer_name);
+  form.append("phone",phone);
   form.append("proof",proof);
 
-  await api("/api/payments/proof",{method:"POST",body:form});
+  const payment=await api("/api/payments/submit",{method:"POST",body:form});
 
   message.className="notice success";
-  message.textContent="Payment details and proof submitted successfully. Your request is pending administrator verification. Keep your transaction ID.";
+  message.textContent="Ubwishyu bwoherejwe neza. Buzasuzumwa n'ubuyobozi; tegereza kwemezwa mbere yo kubona serivisi.";
   $("paymentProof").value="";
+  $("payerName").value="";
+  $("payerPhone").value="";
  }catch(error){
   message.className="notice error";
   message.textContent=error.message;
@@ -914,7 +937,7 @@ async function loadPayments(){
     <div>
      <b>${esc(p.payer_name)} — ${esc(p.amount_rwf)} RWF</b>
      <small>Post: ${esc(p.post_id)} | ${esc(p.provider)} | ${esc(p.phone)}</small>
-     <small>Transaction: ${esc(p.customer_transaction_id)} | Status: ${esc(p.status)}</small>
+     <small>Payment method: MTN MoMo | Destination: ${p.payment_option==="mtn_option_2"?"Merchant code 652792":"0787631823"} | Status: ${esc(p.status)}</small>
      <small>Proof: ${p.has_proof?"Uploaded":"Not uploaded"}</small>
      ${p.has_proof?`<button class="admin-btn graybtn" onclick="viewProof('${esc(p.id)}')">View proof</button>`:""}
     </div>

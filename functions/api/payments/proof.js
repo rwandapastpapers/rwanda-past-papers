@@ -56,7 +56,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const payment = await env.DB.prepare(
-      "SELECT id, status FROM payments WHERE id = ?"
+      "SELECT id, status, proof_r2_key FROM payments WHERE id = ?"
     ).bind(paymentId).first();
 
     if (!payment || payment.status !== "pending") {
@@ -66,8 +66,14 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const key = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${detectedFormat.extension}`;
+    if (payment.proof_r2_key) {
+      return Response.json(
+        { success: false, error: "Payment proof has already been submitted." },
+        { status: 409 }
+      );
+    }
 
+    const key = `payment-proofs/${paymentId}/${crypto.randomUUID()}.${detectedFormat.extension}`;
     const stored = await env.DOCS_BUCKET.put(key, fileBytes, {
       onlyIf: { etagDoesNotMatch: "*" },
       httpMetadata: { contentType: detectedFormat.mimeType }
@@ -75,20 +81,30 @@ export async function onRequestPost({ request, env }) {
 
     if (!stored) {
       return Response.json(
-        { success: false, error: "Payment proof already exists and was not overwritten." },
-        { status: 409 }
+        { success: false, error: "Payment proof could not be saved." },
+        { status: 503 }
       );
     }
 
-    await env.DB.prepare(
-      "UPDATE payments SET proof_r2_key = ? WHERE id = ? AND status = 'pending'"
+    const updated = await env.DB.prepare(
+      "UPDATE payments SET proof_r2_key = ? WHERE id = ? AND status = 'pending' AND proof_r2_key IS NULL"
     ).bind(key, paymentId).run();
+
+    if (!updated.meta?.changes) {
+      await env.DOCS_BUCKET.delete(key);
+      return Response.json(
+        { success: false, error: "Payment proof has already been submitted or the payment was reviewed." },
+        { status: 409 }
+      );
+    }
 
     return Response.json({
       success: true,
       message: "Payment proof received.",
       payment_id: paymentId,
       payment_reference: paymentId
+    }, {
+      headers: { "Cache-Control": "no-store" }
     });
   } catch {
     return Response.json(

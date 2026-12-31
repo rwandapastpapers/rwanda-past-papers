@@ -18,6 +18,7 @@ export async function onRequestGet({ request, env }) {
         purpose,
         amount_rwf,
         provider,
+        payment_option,
         payer_name,
         phone,
         customer_transaction_id,
