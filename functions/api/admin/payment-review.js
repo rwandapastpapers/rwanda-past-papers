@@ -87,7 +87,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const payment = await env.DB.prepare(`
-      SELECT id, post_id, purpose, status, proof_r2_key
+      SELECT id, post_id, purpose, status, proof_r2_key, customer_token_hash
       FROM payments
       WHERE id = ?
     `).bind(paymentId).first();
@@ -106,8 +106,8 @@ export async function onRequestPost({ request, env }) {
       }, 409);
     }
 
-    const rawToken = makeToken();
-    const tokenHash = await hashToken(rawToken);
+    const rawToken = payment.customer_token_hash ? null : makeToken();
+    const tokenHash = payment.customer_token_hash || await hashToken(rawToken);
     const entitlementId = crypto.randomUUID();
 
     const results = await env.DB.batch([
@@ -151,8 +151,10 @@ export async function onRequestPost({ request, env }) {
     return json({
       success: true,
       status: "approved",
-      message: "Payment approved. Give this access token to the customer.",
-      access_token: rawToken,
+      message: rawToken
+        ? "Legacy payment approved. Send the one-time access code to the customer."
+        : "Payment approved. The customer will receive access automatically.",
+      ...(rawToken ? { access_token: rawToken } : {}),
       post_id: payment.post_id,
       purpose: payment.purpose
     });
