@@ -630,6 +630,7 @@ function requestPaidAccess(postId,purpose,title){
  }
  $("paymentPostId").value=postId;
  $("paymentPurpose").value=purpose;
+ $("paymentOption").value="mtn_option_1";
  $("paymentPostTitle").textContent=title;
  $("paymentModal").classList.add("show");
  $("paymentMessage").classList.add("hidden");
@@ -637,6 +638,7 @@ function requestPaidAccess(postId,purpose,title){
 function closePayment(){$("paymentModal").classList.remove("show");}
 
 async function copyMtnCode(id){
+ $("paymentOption").value=id==="mtnCodeTwo"?"mtn_option_2":"mtn_option_1";
  const code=$(id).textContent.trim();
  try{
   await navigator.clipboard.writeText(code);
