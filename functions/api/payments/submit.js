@@ -178,7 +178,7 @@ export async function onRequestPost({ request, env }) {
               `Purpose: ${purpose}`,
               `Submitted: ${new Date().toISOString()}`,
               `Admin review: ${reviewUrl}`
-            ].join("\\n")
+            ].join("\n")
           })
         });
         emailNotification = emailResponse.ok ? "sent" : "failed";
