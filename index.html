@@ -681,6 +681,7 @@ async function submitPayment(){
   if(!payment.customer_token||!payment.payment_id)throw new Error("Payment was saved, but its secure access session was not returned. Contact the administrator with your payment reference.");
   const pending={paymentId:payment.payment_id,token:payment.customer_token,postId,purpose,title:currentPaymentPost?.title||""};
   sessionStorage.setItem("rpp_pending_"+payment.payment_id,JSON.stringify(pending));
+  startPaymentStatusPolling(pending);
 
   message.className="notice success";
   message.textContent="Ubwishyu bwoherejwe neza. Turimo kubukurikirana; nibwemezwa, access irafunguka cyangwa PDF ikururwe mu buryo bwikora. Ntugafunge iyi browser.";
