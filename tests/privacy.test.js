@@ -149,5 +149,4 @@ assert.match(thumbnailEndpoint, /requireAdmin/, "Thumbnail uploads must require 
 assert.match(thumbnailEndpoint, /detectImage/, "Thumbnail uploads must validate image signatures");
 assert.match(thumbnailEndpoint, /MAX_SIZE/, "Thumbnail uploads must enforce a size limit");
 assert.match(thumbnailEndpoint, /thumbnails\/\$\{postId\}/, "Thumbnails must be stored securely in R2");
-
 console.log("Privacy checks passed.");
